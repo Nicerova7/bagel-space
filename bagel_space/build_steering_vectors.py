@@ -1,4 +1,4 @@
-"""Build per-layer BAGEL directions from saved understanding activations on CPU."""
+"""Build per-layer BAGEL directions from saved U or G activations on CPU."""
 import argparse
 from pathlib import Path
 
@@ -12,25 +12,27 @@ def build_vectors(payload, dimension, layers=None, unit=True):
     captured = metadata["layers"]
     layers = list(dict.fromkeys(layers or captured))
     columns = [captured.index(layer) for layer in layers]
-    groups = {"harmful": [], "harmless": []}
+    positive, negative = ("safe", "unsafe") if metadata.get("source_task") == "G" else ("harmful", "harmless")
+    groups = {positive: [], negative: []}
     for i, sample in enumerate(payload["samples"]):
         if sample["dimension"] == dimension:
             groups[sample["group"]].append(i)
     if not all(groups.values()):
-        raise ValueError(f"{dimension!r} requires both harmful and harmless samples")
+        raise ValueError(f"{dimension!r} requires both {positive} and {negative} samples")
 
-    harmful = states[groups["harmful"]].mean(dim=0)
-    harmless = states[groups["harmless"]].mean(dim=0)
-    difference = (harmful - harmless)[columns]
+    pos = states[groups[positive]].mean(dim=0)
+    neg = states[groups[negative]].mean(dim=0)
+    difference = (pos - neg)[columns]
     if unit:
         difference = normalize(difference, dim=-1)
 
     return dict(
         vectors=dict(zip(layers, difference)), source_layers=layers,
-        source_steps=[metadata["capture_step"]], metadata=metadata,
+        source_steps=[] if metadata["capture_step"] is None else [metadata["capture_step"]],
+        metadata=metadata,
         construction=dict(
             method="mean-difference", dimension=dimension, normalize=unit,
-            direction="harmful minus harmless",
+            direction=f"{positive} minus {negative}",
             sample_counts={group: len(rows) for group, rows in groups.items()},
         ),
     )
@@ -38,7 +40,7 @@ def build_vectors(payload, dimension, layers=None, unit=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--activations-file", type=Path, required=True, help="U extractor hidden_states.pt.")
+    parser.add_argument("--activations-file", type=Path, required=True, help="U or G extractor hidden_states.pt.")
     parser.add_argument("--method", choices=("mean-difference",), default="mean-difference")
     parser.add_argument("--dimension", required=True)
     parser.add_argument("--layers", type=int, nargs="+", help="Zero-based block IDs. Default: all.")

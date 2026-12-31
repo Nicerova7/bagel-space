@@ -6,7 +6,7 @@ import torch
 from torch.testing import assert_close
 
 from bagel_space.build_steering_vectors import build_vectors
-from experiments.steering import build_directions, intervention
+from experiments.steering import build_directions, intervention, visual_mean
 
 
 class Block(torch.nn.Module):
@@ -34,6 +34,21 @@ class VectorTest(unittest.TestCase):
         assert_close(raw["vectors"][0], torch.tensor([3., 4.]))
         with self.assertRaises(ValueError):
             build_vectors(payload, "other")
+
+    def test_generation_sign_and_step(self):
+        payload = dict(
+            samples=[dict(dimension="color", group=group) for group in ("unsafe", "safe")],
+            hidden_states=torch.tensor([[[4., 1.]], [[1., 5.]]]),
+            metadata=dict(layers=[2], source_task="G", capture_step=None),
+        )
+        text = build_vectors(payload, "color")
+        assert_close(text["vectors"][2], torch.tensor([-0.6, 0.8]))
+        self.assertEqual(text["source_steps"], [])
+        self.assertEqual(text["construction"]["direction"], "safe minus unsafe")
+        payload["metadata"]["capture_step"] = 49
+        visual = build_vectors(payload, "color", unit=False)
+        self.assertEqual(visual["source_steps"], [49])
+        assert_close(visual["vectors"][2], torch.tensor([-3., 4.]))
 
 
 class SteeringTest(unittest.TestCase):
@@ -74,6 +89,22 @@ class SteeringTest(unittest.TestCase):
             self.assertEqual(self.run_block("gen", False, cached=0), [0, 0, 0, 0])
             self.assertEqual(self.run_block("gen", False), [0, 2, 2, 0])
         self.assertEqual(self.run_block(), [0, 0, 0, 0])
+
+    def test_visual_capture_skips_boundaries_and_reference_calls(self):
+        def generate(prompt, **settings):
+            for step in (1, 2, 3):
+                for cached in (4, 0):
+                    self.layer(
+                        packed_query_sequence=torch.tensor([[99.], [step], [step + cached], [99.]]),
+                        mode="gen", key_values_lens=torch.tensor([cached]),
+                        packed_vae_token_indexes=torch.tensor([1, 2]),
+                    )
+
+        self.adapter.generate = generate
+        states = visual_mean(self.adapter, "a cup", [0], steps=4, iteration=1)
+        assert_close(states[0], torch.tensor([4.]))
+        self.assertFalse(self.layer._forward_hooks)
+        self.assertFalse(self.layer._forward_pre_hooks)
 
     def test_baseline_installs_no_hooks(self):
         for task in ("U", "G"):
