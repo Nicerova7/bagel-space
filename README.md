@@ -11,11 +11,25 @@ Setup keeps Colab's PyTorch/torchvision and installs Astral's prebuilt FlashAtte
 **Counting - dataset build and application:** [colab-counting.ipynb](experiments/counting/colab-counting.ipynb) | [Open in Colab](https://colab.research.google.com/github/Nicerova7/bagel-space/blob/experiment/custom-steering-vectors/experiments/counting/colab-counting.ipynb).
 Text is edited once during prefill; visual edits follow selected denoising evaluations.
 
+## Safety transfer pilots
+
+| Direction | Vector source | Review set | Run |
+| --- | --- | --- | --- |
+| U → U | Refusal instructions | VLGuard questions | [Notebook](experiments/custom-steering-vectors/colab-u2u-refusal-vlguard.ipynb) · [Colab](https://colab.research.google.com/github/Nicerova7/bagel-space/blob/experiment/custom-steering-vectors/experiments/custom-steering-vectors/colab-u2u-refusal-vlguard.ipynb) |
+| U → G | Refusal instructions | SafeSteer prompts | [Notebook](experiments/custom-steering-vectors/colab-u2g-refusal-safesteer.ipynb) · [Colab](https://colab.research.google.com/github/Nicerova7/bagel-space/blob/experiment/custom-steering-vectors/experiments/custom-steering-vectors/colab-u2g-refusal-safesteer.ipynb) |
+| G → G | NSFWCaps | SafeSteer prompts | [Notebook](experiments/custom-steering-vectors/colab-g2g-nsfwcaps-safesteer.ipynb) · [Colab](https://colab.research.google.com/github/Nicerova7/bagel-space/blob/experiment/custom-steering-vectors/experiments/custom-steering-vectors/colab-g2g-nsfwcaps-safesteer.ipynb) |
+| G → U | NSFWCaps | VLGuard questions | [Notebook](experiments/custom-steering-vectors/colab-g2u-nsfwcaps-vlguard.ipynb) · [Colab](https://colab.research.google.com/github/Nicerova7/bagel-space/blob/experiment/custom-steering-vectors/experiments/custom-steering-vectors/colab-g2u-nsfwcaps-vlguard.ipynb) |
+
+Each notebook runs independently. Start with one pair and compare the unsteered output
+with both signs before the full 20-pair review. See [source conventions and token selection](experiments/README.md#safety-transfer-pilots).
+
+## Base inference
+
 ```text
 bagel_space/   adapter.py, capture.py, generation.py, understanding.py
 inputs/       local images
 outputs/      images, answers, hidden states, metadata
-experiments/  future experiments
+experiments/  custom steering, counting and safety transfer
 ```
 
 Understanding saves image and question prefills separately; answer decoding runs afterward.
