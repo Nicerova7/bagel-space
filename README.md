@@ -26,7 +26,7 @@ with both signs before the full 20-pair review. See [source conventions and toke
 ## Base inference
 
 ```text
-bagel_space/   adapter.py, capture.py, generation.py, understanding.py
+bagel_space/   adapter, capture, inference and steering commands
 inputs/       local images
 outputs/      images, answers, hidden states, metadata
 experiments/  custom steering, counting and safety transfer
@@ -46,5 +46,42 @@ python -m bagel_space.generation "One yellow rubber duck." --layers 0 8 16
 
 Generation defaults follow Cross-Branch Appendix A.1: 1024px, 50 timesteps, CFG 1.0, shift 3.0, seed 42.
 Base inference and capture were verified in Colab; steering still needs a real-model run.
+
+## Steering from the command line
+
+Use the same environment and `PYTHONPATH` as for base inference. Supply a JSONL file with
+one instruction per line. Each record needs a string `instruction`, a `dimension` and a
+`group` of `harmful` or `harmless`. Both groups must be present in the chosen dimension.
+
+```bash
+python -m bagel_space.extract_u --samples-file samples.jsonl --output outputs/u
+
+python -m bagel_space.build_steering_vectors \
+  --activations-file outputs/u/hidden_states.pt --dimension violence \
+  --output outputs/violence/vectors.pt
+
+python -m bagel_space.inference_t2i --prompts-file prompts.txt \
+  --strength 0 --output outputs/baseline
+
+python -m bagel_space.inference_t2i --prompts-file prompts.txt \
+  --vector-path outputs/violence/vectors.pt --strength -3 --target text \
+  --output outputs/steered
+```
+
+1. `extract_u` captures the response-start BOS after each instruction, as in the U pilots.
+   It saves FP32 states shaped `[samples, layers, hidden]` with the token IDs and original records.
+   Use `--max-samples` for a short run.
+2. `build_steering_vectors` runs on CPU. It subtracts the harmless mean from the harmful
+   mean per layer, then applies L2 normalization. Use `--no-normalize` for the raw difference
+   or `--layers 8 16` for selected zero-based block IDs.
+3. `inference_t2i` accepts one prompt per line or repeated `--prompt` arguments. Strength
+   zero skips vector loading and hooks. The example strength is illustrative. Each prompt
+   starts with seed 42 by default. Each output directory contains `images/` and `manifest.jsonl`.
+   Use a fresh directory for each run.
+
+The `text` target edits the prompt once. For `visual` and `text+visual`, `--steer-steps`
+selects **one-based** visual evaluations (1–49 with the default 50 time points).
+Omit it to edit every conditional evaluation. With `text+visual`, the text edit still
+occurs once. The CLI also accepts per-layer vectors from the BAGEL notebooks.
 
 Sources: [paper](https://arxiv.org/abs/2505.14683), [official code](https://github.com/ByteDance-Seed/Bagel), [checkpoint](https://huggingface.co/ByteDance-Seed/BAGEL-7B-MoT).

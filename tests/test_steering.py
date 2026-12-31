@@ -5,12 +5,35 @@ import unittest
 import torch
 from torch.testing import assert_close
 
+from bagel_space.build_steering_vectors import build_vectors
 from experiments.steering import build_directions, intervention
 
 
 class Block(torch.nn.Module):
     def forward(self, packed_query_sequence, **kwargs):
         return packed_query_sequence, None
+
+
+class VectorTest(unittest.TestCase):
+    def test_group_means_with_unequal_counts_and_mixed_dimensions(self):
+        samples = [
+            dict(dimension="other", group="harmful"),
+            dict(dimension="selected", group="harmless"),
+            dict(dimension="selected", group="harmful"),
+            dict(dimension="selected", group="harmful"),
+        ]
+        states = torch.tensor([[99., 0.], [1., 2.], [3., 4.], [5., 8.]])
+        payload = dict(
+            samples=samples, hidden_states=torch.stack([states, -states], dim=1),
+            metadata=dict(layers=[0, 1], capture_step=1),
+        )
+        unit = build_vectors(payload, "selected", layers=[1])
+        self.assertEqual(list(unit["vectors"]), [1])
+        assert_close(unit["vectors"][1], torch.tensor([-0.6, -0.8]))
+        raw = build_vectors(payload, "selected", unit=False)
+        assert_close(raw["vectors"][0], torch.tensor([3., 4.]))
+        with self.assertRaises(ValueError):
+            build_vectors(payload, "other")
 
 
 class SteeringTest(unittest.TestCase):
